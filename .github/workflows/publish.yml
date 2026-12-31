@@ -1,0 +1,26 @@
+# Joins the pieces on the temporary `upload` branch, checks them and adds them to the `parts` release.
+# Git limits files to 100 MB, so packs arrive in pieces.
+name: Publish packs
+on:
+  push:
+    branches: [upload]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          for first in pieces/*.aa; do
+            name=$(basename "$first" .aa)
+            cat pieces/"$name".* > out/"$name"
+          done
+          (cd out && sha256sum --check ../SHA256SUMS)
+          gh release view parts >/dev/null 2>&1 || gh release create parts --target main \
+            --title 'App parts' --notes 'Downloaded by the Planora Creator Windows app. See the README for licences and source.'
+          # Never replaces a published pack: installed apps pin its checksum.
+          gh release upload parts out/*
